@@ -68,11 +68,22 @@ def tex_text(tex):
     return re.sub(r"[{}\\$&]", " ", tex)
 
 
+class _HttpOnlyRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not newurl.lower().startswith(("http://", "https://")):  # urllib would otherwise follow ftp:// redirects
+            raise ValueError(f"redirect to non-http(s) URL: {newurl[:80]}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_OPENER = urllib.request.build_opener(_HttpOnlyRedirect)
+
+
 def _get(url, timeout=15):
+    # ponytail: scheme check only; private/loopback IPs are not blocked (the hub and fetcher run on the same desktop anyway)
     if not url.lower().startswith(("http://", "https://")):  # tracker URLs are untrusted: no file:// or ftp:// reads
         raise ValueError(f"not an http(s) URL: {url[:80]}")
     req = urllib.request.Request(url, headers=UA)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with _OPENER.open(req, timeout=timeout) as r:
         return r.read(3_000_000).decode("utf-8", errors="replace")
 
 
