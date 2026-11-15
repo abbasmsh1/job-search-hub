@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Job Search Hub
+Comment=Start and monitor every LinkedIn and job-application agent
+Exec=sh -c "$HOME/job-search/agents/start.sh"
+Icon=utilities-system-monitor
+Terminal=false
+Categories=Utility;

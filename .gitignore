@@ -1,0 +1,8 @@
+runs/
+pending/
+approved/
+done/
+state.json
+chat.jsonl
+hub.log
+__pycache__/
