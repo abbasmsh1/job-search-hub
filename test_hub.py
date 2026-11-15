@@ -181,4 +181,28 @@ with tempfile.TemporaryDirectory() as d:
         import cvgen, jobs as jobs_mod
         tex = cvgen.render(jobs_mod.JOBS[-1])
         assert "\u2013" not in tex and re.search(r"\d{2}/\d{4} - ", tex), "CV date ranges must use an ASCII hyphen"
+# other web pages cannot drive the hub (CSRF / DNS rebinding); the dashboard and the CLI still can
+import threading, urllib.request, urllib.error, ats
+srv = hub.ThreadingHTTPServer(("127.0.0.1", 0), hub.Handler)
+hub.PORT = srv.server_address[1]
+hub.HUB = type("Stub", (), {"agents": {}})()  # requests that pass the guard reach the 400 "need from/to" check
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+def code(path, method="GET", headers=None, body=None):
+    req = urllib.request.Request(f"http://127.0.0.1:{hub.PORT}{path}", body, headers or {}, method=method)
+    try:
+        return urllib.request.urlopen(req, timeout=5).status
+    except urllib.error.HTTPError as e:
+        return e.code
+assert code("/api/chat?n=1") == 200
+assert code("/api/chat?n=1", headers={"Host": "evil.example:80"}) == 403
+assert code("/api/start_all", "POST", {"Origin": "https://evil.example"}) == 403
+assert code("/api/chat", "POST", {"Content-Type": "text/plain"}, b'{"to":"all","text":"x"}') == 403
+assert code("/api/chat", "POST", {"Origin": f"http://127.0.0.1:{hub.PORT}", "Content-Type": "text/plain"}, b"{}") == 403
+assert code("/api/chat", "POST", {"Origin": f"http://localhost:{hub.PORT}", "Content-Type": "application/json"}, b"{}") == 400  # passes the guard
+srv.shutdown()
+try:
+    ats._get("file:///etc/passwd")
+    raise AssertionError("file:// fetched")
+except ValueError:
+    pass
 print("test_hub: OK")

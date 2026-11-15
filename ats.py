@@ -69,6 +69,8 @@ def tex_text(tex):
 
 
 def _get(url, timeout=15):
+    if not url.lower().startswith(("http://", "https://")):  # tracker URLs are untrusted: no file:// or ftp:// reads
+        raise ValueError(f"not an http(s) URL: {url[:80]}")
     req = urllib.request.Request(url, headers=UA)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read(3_000_000).decode("utf-8", errors="replace")
