@@ -5,8 +5,11 @@ ponytail: fixed skill vocabulary, no stemming or synonyms beyond the aliases bel
 (the hiring-panel's automated screen) if keyword coverage stops tracking real callbacks.
 """
 import html
+import ipaddress
 import json
 import re
+import socket
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -68,10 +71,24 @@ def tex_text(tex):
     return re.sub(r"[{}\\$&]", " ", tex)
 
 
+def _public(url):
+    """Tracker URLs are untrusted: only http(s) to hosts that resolve to public addresses (no file://, ftp://,
+    localhost, LAN or cloud-metadata targets). ponytail: checks at resolve time, a DNS rebind between check and
+    connect is not covered; pin the resolved IP if that ever matters."""
+    if not url.lower().startswith(("http://", "https://")):
+        raise ValueError(f"not an http(s) URL: {url[:80]}")
+    host = urllib.parse.urlsplit(url).hostname or ""
+    try:
+        addrs = {ipaddress.ip_address(a[4][0].split("%")[0]) for a in socket.getaddrinfo(host, None)}
+    except (socket.gaierror, ValueError) as e:
+        raise ValueError(f"cannot resolve {host}: {e}")
+    if not addrs or not all(a.is_global for a in addrs):
+        raise ValueError(f"refusing non-public host {host}")
+
+
 class _HttpOnlyRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if not newurl.lower().startswith(("http://", "https://")):  # urllib would otherwise follow ftp:// redirects
-            raise ValueError(f"redirect to non-http(s) URL: {newurl[:80]}")
+        _public(newurl)  # redirects get the same check, or a public page could bounce the fetch inward
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -79,9 +96,7 @@ _OPENER = urllib.request.build_opener(_HttpOnlyRedirect)
 
 
 def _get(url, timeout=15):
-    # ponytail: scheme check only; private/loopback IPs are not blocked (the hub and fetcher run on the same desktop anyway)
-    if not url.lower().startswith(("http://", "https://")):  # tracker URLs are untrusted: no file:// or ftp:// reads
-        raise ValueError(f"not an http(s) URL: {url[:80]}")
+    _public(url)
     req = urllib.request.Request(url, headers=UA)
     with _OPENER.open(req, timeout=timeout) as r:
         return r.read(3_000_000).decode("utf-8", errors="replace")
@@ -158,4 +173,10 @@ if __name__ == "__main__":
     assert "kubernetes" not in terms(tex_text(r"% kubernetes only in a comment"))
     f = APPS / "cvs" / "x_test" / "moderncv" / "CV.pdf"
     assert ats_for({"CV file": str(f.relative_to(APPS)), "Apply URL": ""}, fetch=False) is None  # no folder, no crash
+    for bad in ("file:///etc/passwd", "http://127.0.0.1:8765/api/state", "http://localhost/", "http://169.254.169.254/", "http://10.0.0.1/"):
+        try:
+            _public(bad)
+            raise AssertionError(f"allowed {bad}")
+        except ValueError:
+            pass
     print("ats: OK")
