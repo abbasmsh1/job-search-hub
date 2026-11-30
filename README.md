@@ -122,3 +122,6 @@ runs/ pending/ approved/ state.json hub.log
 ```
 
 API: `GET /api/state`, `GET /api/log?agent=&n=`, `POST /api/start_all | stop_all | run | stop | pause | resume | approve | reject ?agent=`.
+## Search scope
+
+The job-apply, linkedin-outreach and linkedin-engage prompts in `agents.json` target Schengen Europe (priority: CH, NL, DK, BE, SE, LU, DE, then the rest) plus France. Outside France the agent applies only to English-language postings and marks work-authorization questions it cannot answer from the CV as Needs you.
